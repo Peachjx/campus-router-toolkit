@@ -227,21 +227,24 @@ Cron 由脚本自动维护，包含：
 4. **MitM 需客户端装 CA**：不建议长期开启，除非确实需要收敛 TLS 指纹。
 5. **校时依赖 vdial 出口**：所有 vdial 掉线 or 未认证时不会校时，这是刻意设计，避免“假在线”误校准。
 6. **不要动 CE / CPU 亲和 / IRQ 绑定**：这属于 ath11k 驱动稳定性范畴，改了可能引发 WiFi 崩溃。
-7. **本地 204 服务只接管 HTTP(80)，不接管 HTTPS(443)**：Android 8+ 的联网验证会同时发 HTTP 与 HTTPS 探测。HTTPS 探测域名（如 `connectivitycheck.gstatic.com`）被劫持到假 IP 的 `:443` 后无服务 → 探测失败 → 系统把 WiFi 标成 `CAPTIVE_PORTAL`（“网络连接受限/需登录”），游戏据此拒绝或限速更新。**注意：即使游戏下载本身带宽正常（抓包可达 ~29Mbps、零丢包），只要网络未 VALIDATED，游戏 UI 层仍会判“无互联网连接”。**
+7. **“网络连接受限 / 游戏无互联网”真因是状态缓存，不是证书**：adb 抓包证明游戏下载本身带宽正常（~29Mbps、零丢包、无 RST），网络层完全没问题。真正原因是——**本地 204 服务曾异常（崩溃/重启）期间，Android 把 WiFi 判定为 `CAPTIVE_PORTAL` 并缓存了这一状态；服务恢复后 Android 不会主动重验，于是状态一直卡在“需登录/受限”，游戏 UI 据此判“无互联网连接”并拒绝或限速更新。**
 
-   **无证书解决方案（推荐，零 TLS 依赖）**：直接在客户端关闭联网探测，让网络直接标记为 `VALIDATED`：
+   **验证过的结论（多轮受控实验）**：
+   - 本地 204 **只接管 HTTP(80) 就够了**，无需接管 443、无需 HTTPS 探测成功。移除 443 重定向后设备依然能 `VALIDATED`。
+   - **不需要给客户端装任何 CA、不需要改 `captive_portal_mode`**：把手机设回默认探测（`settings delete global captive_portal_mode`）并**重连一次 WiFi** 触发重新验证，网络立刻恢复 `VALIDATED` 且长期稳定。
+   - 因此装自签/私有 CA、给 443 套 TLS 应答都是不必要的弯路。
 
+   **零设备改动的治本做法**：保证 204 服务长期稳定，从源头避免再次被判受限。本项目已有两层自愈：
+   - `procd` 崩溃自动重启（`respawn 3600 5 0`）；
+   - cron 每 2 分钟跑 `captive_portal_watch.sh`：检查假 IP、nft 80 重定向，并**发真实请求验证返回 204**（不是只看进程是否存在），失败即重启服务。
+
+   若某台设备已卡在受限状态，**只需重连一次 WiFi**（关开 WiFi 或忘记后重连）即可触发重验恢复——这是设备侧唯一需要的动作，且不修改任何设置或证书。
+
+   **诊断命令**：
    ```sh
-   # adb 连接手机后执行（无需 root、无需安装任何 CA）
-   adb shell settings put global captive_portal_mode 0
+   # 看网络是否被判受限（应只有 VALIDATED，不应有 CAPTIVE_PORTAL）
+   adb shell dumpsys connectivity | grep 'NetworkAgentInfo{network' | head -1
    ```
-
-   - `captive_portal_mode=0` 表示不做 captive 探测，网络直接视为已验证；重启手机依然有效。
-   - 验证：`adb shell dumpsys connectivity | grep -o 'CAPTIVE_PORTAL\|VALIDATED' | sort -u` 应只剩 `VALIDATED`。
-   - 代价：连到真正需要网页登录的公共 WiFi（酒店/商场）时不会自动弹登录页，需手动打开浏览器；自己的路由器无此问题。
-   - 恢复探测：`adb shell settings delete global captive_portal_mode`。
-
-   **不推荐的做法**：给 443 也套本地 TLS 应答以骗过探测——那要么需要向每台设备安装自签/私有 CA（侵入式、全局信任风险），要么证书不被系统信任仍会失败。关闭探测是更干净的一劳永逸方案。
 
 ---
 
