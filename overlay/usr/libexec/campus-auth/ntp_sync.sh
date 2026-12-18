@@ -21,7 +21,7 @@ log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null; }
 
 # Pick a live vdial egress IP from the vdial interfaces (no hardcoded campus IP)
 pick_egress() {
-    for ifc in vdial6 vdial5 vdial4 vdial3 vdial2; do
+    for ifc in vdial6 vdial5 vdial4 vdial3 vdial2 vdial1; do
         addr=$(ip -4 -o addr show dev "$ifc" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
         [ -n "$addr" ] && { echo "$addr"; return 0; }
     done
