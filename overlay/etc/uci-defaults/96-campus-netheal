@@ -1,0 +1,20 @@
+#!/bin/sh
+# First-boot registration for captive-portal 204 probe, vdial SNAT and DNS failover.
+# All three are also cron self-healed, so this is just the initial cron wiring.
+CRON=/etc/crontabs/root
+[ -f "$CRON" ] || touch "$CRON"
+
+add_cron() {
+    grep -q "$2" "$CRON" 2>/dev/null || echo "$1" >> "$CRON"
+}
+add_cron '* * * * * /usr/libexec/campus-auth/dns_failover.sh >/dev/null 2>&1' 'dns_failover.sh'
+add_cron '*/2 * * * * /usr/bin/captive_portal_watch.sh >/dev/null 2>&1' 'captive_portal_watch.sh'
+add_cron '* * * * * /usr/libexec/campus-auth/vdial_snat.sh >/dev/null 2>&1' 'vdial_snat.sh'
+
+# Enable + start the local 204 responder
+chmod +x /usr/bin/captive_portal.py /etc/init.d/captive_portal /usr/bin/captive_portal_watch.sh 2>/dev/null
+/etc/init.d/captive_portal enable >/dev/null 2>&1
+/etc/init.d/captive_portal restart >/dev/null 2>&1
+
+/etc/init.d/cron restart >/dev/null 2>&1
+exit 0

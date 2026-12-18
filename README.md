@@ -21,6 +21,9 @@
 - **校时**：校园网拦截出站 UDP/123，因此路由器通过 vdial 出口读取 HTTP `Date:` 头校时；启动后须等 vdial 真正 ping 通外网才校时，运行时每小时一次。
 - **游戏 / HTTPS 端口绕过 UA3F**：UA3F 的 REDIRECT 默认把几乎所有 TCP 塞进 1080 用户态代理，但它只对明文 HTTP 的 UA 有改写价值；游戏私有协议（王者荣耀等）与 HTTPS 加密流量经它只会增加延迟和不稳定。`game_bypass.sh` 由 cron 每分钟自愈，在 UA3F 链首插入 `tcp dport @UA3F_PASSTHRU_PORTS return`，让 443、腾讯/游戏端口、Steam 段径直转发，**不影响按源地址的出口分配**。
 - **游戏出口冻结**：识别到游戏/语音域名的设备会被钉在当前出口 `game_ttl` 秒（默认配置 1800s），避免 rebalance 在对局中迁移出口导致掉线。
+- **vdial 出口 SNAT**：为 vdial1–6 补 `masquerade`，使绕过 UA3F 的流量（443 / 游戏端口直连）能用可路由的源地址出站。没有它，绕过 UA3F 的 HTTPS 会因私网源 IP 无回包而全部超时（`vdial_snat.sh` 每分钟自愈）。
+- **本地 204 探测应答**：把操作系统联网探测域名（`connectivitycheck.gstatic.com` / `captive.apple.com` / `www.msftconnecttest.com` 等）经 dnsmasq 指向假 IP `172.31.255.254`，由 nft 在 PREROUTING 重定向到本地轻量 HTTP 服务，统一回标准 204 / Success，杜绝手机“网络连接受限 / 需登录”误判（`captive_portal.py` + watchdog 自愈，附一键回滚脚本）。
+- **DNS 出口故障转移**：校园网封锁公网 UDP DNS，仅校内 DNS `211.80.233.7` 可用。`dns_failover.sh` 保证 dnsmasq 上游只保留该健康服务器（剔除 `resolv.conf.auto` 混入的 `8.8.8.8`）；当默认路径 DNS 失败时，逐个探测在线 vdial 出口并用 `fwmark` 把本机 DNS 查询切到健康出口，恢复后自动撤销，**不影响出口分配**。
 - **LuCI 页面**：校园网认证 / 多拨 / 反检测 / 域名库可视化管理；Argon 主题按钮联动已修复。
 - **Bandix** 流量统计通过 rpcd 桥接暴露，页面可用。
 

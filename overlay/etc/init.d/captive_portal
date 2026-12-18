@@ -1,0 +1,41 @@
+#!/bin/sh /etc/rc.common
+# Local captive-portal probe responder + nft redirect (nftables / fw4).
+START=99
+USE_PROCD=1
+FAKEIP=172.31.255.254
+PORT=18080
+TABLE=inet
+TNAME=CAMPUS_CAPTIVE
+CHAIN=PREROUTING
+
+apply_nft() {
+    nft list table $TABLE $TNAME >/dev/null 2>&1 || nft add table $TABLE $TNAME
+    nft list chain $TABLE $TNAME $CHAIN >/dev/null 2>&1 || \
+        nft add chain $TABLE $TNAME $CHAIN "{ type nat hook prerouting priority -110; policy accept; }"
+    # idempotent: remove rules with our comment
+    for h in $(nft -a list chain $TABLE $TNAME $CHAIN 2>/dev/null | awk '/captive204/{print $NF}'); do
+        nft delete rule $TABLE $TNAME $CHAIN handle "$h" 2>/dev/null
+    done
+    nft insert rule $TABLE $TNAME $CHAIN position 0 \
+        ip daddr "$FAKEIP" tcp dport 80 counter redirect to :"$PORT" comment '"'"'captive204'"'"' 2>/dev/null
+}
+
+bind_fakeip() { ip addr add "$FAKEIP/32" dev br-lan 2>/dev/null || true; }
+unbind_fakeip() { ip addr del "$FAKEIP/32" dev br-lan 2>/dev/null || true; }
+
+start_service() {
+    bind_fakeip
+    apply_nft
+    procd_open_instance
+    procd_set_param command /usr/bin/python3 /usr/bin/captive_portal.py
+    procd_set_param respawn 3600 5 0
+    procd_set_param stdout 0
+    procd_set_param stderr 0
+    procd_close_instance
+}
+stop_service() {
+    for h in $(nft -a list chain $TABLE $TNAME $CHAIN 2>/dev/null | awk '/captive204/{print $NF}'); do
+        nft delete rule $TABLE $TNAME $CHAIN handle "$h" 2>/dev/null
+    done
+    unbind_fakeip
+}
