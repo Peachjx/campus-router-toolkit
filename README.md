@@ -19,6 +19,8 @@
 - **反检测**由独立 nft 表实现：TTL / MSS / IPID / TCP timestamps / flash / discovery / NTP 劫持。
 - **NTP 劫持**：客户端 UDP/123 统一 DNAT 到路由器本地 ntpd，消除“一个出口 IP 访问多个公网 NTP 服务器”的指纹。
 - **校时**：校园网拦截出站 UDP/123，因此路由器通过 vdial 出口读取 HTTP `Date:` 头校时；启动后须等 vdial 真正 ping 通外网才校时，运行时每小时一次。
+- **游戏 / HTTPS 端口绕过 UA3F**：UA3F 的 REDIRECT 默认把几乎所有 TCP 塞进 1080 用户态代理，但它只对明文 HTTP 的 UA 有改写价值；游戏私有协议（王者荣耀等）与 HTTPS 加密流量经它只会增加延迟和不稳定。`game_bypass.sh` 由 cron 每分钟自愈，在 UA3F 链首插入 `tcp dport @UA3F_PASSTHRU_PORTS return`，让 443、腾讯/游戏端口、Steam 段径直转发，**不影响按源地址的出口分配**。
+- **游戏出口冻结**：识别到游戏/语音域名的设备会被钉在当前出口 `game_ttl` 秒（默认配置 1800s），避免 rebalance 在对局中迁移出口导致掉线。
 - **LuCI 页面**：校园网认证 / 多拨 / 反检测 / 域名库可视化管理；Argon 主题按钮联动已修复。
 - **Bandix** 流量统计通过 rpcd 桥接暴露，页面可用。
 

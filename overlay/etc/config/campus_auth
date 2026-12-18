@@ -89,6 +89,7 @@ config multidial 'multidial'
 	option lat_move_conn_max '100'
 	option lat_per_egress '6'
 	option lat_reserve '1'
+	option game_ttl '1800'
 
 config recover 'recover'
 	option offline_fails '2'

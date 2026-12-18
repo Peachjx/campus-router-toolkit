@@ -1,0 +1,11 @@
+#!/bin/sh
+# Register game/HTTPS UA3F bypass self-heal in cron (idempotent, first boot only).
+CRON=/etc/crontabs/root
+[ -f "$CRON" ] || touch "$CRON"
+if [ -f /usr/libexec/campus-auth/game_bypass.sh ]; then
+    chmod +x /usr/libexec/campus-auth/game_bypass.sh 2>/dev/null
+    grep -q 'game_bypass.sh' "$CRON" 2>/dev/null || \
+        echo '* * * * * /usr/libexec/campus-auth/game_bypass.sh >/dev/null 2>&1' >> "$CRON"
+fi
+/etc/init.d/cron restart >/dev/null 2>&1
+exit 0
