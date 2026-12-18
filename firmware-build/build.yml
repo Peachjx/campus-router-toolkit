@@ -1,0 +1,111 @@
+name: Build ImmortalWrt 6.6 AX3600
+
+on:
+  workflow_dispatch:
+  repository_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout helper repo
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -y
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext \
+            gcc-multilib g++-multilib git gnutls-dev gperf haveged help2man intltool libelf-dev \
+            libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev \
+            libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm \
+            lrzsz mkisofs msmtp nano ninja-build p7zip p7zip-full patch pkgconf python3 \
+            python3-pip python3-ply python3-docutils python3-pyelftools qemu-utils re2c rsync \
+            scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget \
+            xmlto xxd zlib1g-dev zstd
+          git config --global user.email build@localhost
+          git config --global user.name build
+
+      - name: Clone ImmortalWrt openwrt-24.10 (kernel 6.6)
+        run: |
+          git clone --depth 1 -b openwrt-24.10 https://github.com/immortalwrt/immortalwrt.git openwrt
+          echo "KERNEL_PATCHVER=$(grep KERNEL_PATCHVER openwrt/target/linux/qualcommax/Makefile | head -1)" >> $GITHUB_ENV
+
+      - name: Update feeds
+        run: |
+          cd openwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Patch AX3600 root bootargs
+        run: |
+          cd openwrt
+          DTS=target/linux/qualcommax/files/arch/arm64/boot/dts/qcom/ipq8071-ax3600.dtsi
+          grep -q 'root=/dev/ubiblock0_0' "$DTS" || {
+            echo "FATAL: expected root=/dev/ubiblock0_0 not found in $DTS"; exit 1;
+          }
+          sed -i 's#root=/dev/ubiblock0_0#root=/dev/ubiblock0_1#' "$DTS"
+          grep -n 'bootargs-append' "$DTS"
+
+      - name: Install custom config
+        run: |
+          cd openwrt
+          cp ../ax3600.config .config
+          make defconfig
+          echo "=== target device ==="
+          grep -E 'CONFIG_TARGET_qualcommax_ipq807x|DEVICE_xiaomi_ax3600' .config | head -20
+          echo "=== argon / python3 ==="
+          grep -E 'CONFIG_PACKAGE_luci-theme-argon|CONFIG_PACKAGE_python3=' .config
+          # HARD CHECK: abort early if AX3600 was not selected
+          grep -q 'CONFIG_TARGET_qualcommax_ipq807x_DEVICE_xiaomi_ax3600=y' .config || {
+            echo "FATAL: xiaomi_ax3600 target NOT selected, aborting build"; exit 1;
+          }
+          echo "OK: xiaomi_ax3600 target confirmed"
+
+      - name: Build firmware
+        run: |
+          cd openwrt
+          make -j$(nproc) || { echo "first pass failed, retry verbose single-thread"; make -j1 V=s; }
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p artifacts
+          cp openwrt/bin/targets/qualcommax/ipq807x/*sysupgrade*bin* artifacts/ 2>/dev/null || true
+          cp openwrt/bin/targets/qualcommax/ipq807x/*initramfs* artifacts/ 2>/dev/null || true
+          cp openwrt/bin/targets/qualcommax/ipq807x/*factory*  artifacts/ 2>/dev/null || true
+          cp openwrt/.config ax3600-final.config || true
+          cp openwrt/target/linux/qualcommax/Makefile artifacts/qualcommax-makefile.txt
+          ls -lh artifacts
+          echo "=== sha256 ==="
+          sha256sum artifacts/*
+
+      - name: Verify root bootargs in artifacts
+        run: |
+          fail=0
+          for img in openwrt/bin/targets/qualcommax/ipq807x/*factory*.ubi openwrt/bin/targets/qualcommax/ipq807x/*sysupgrade*bin; do
+            [ -f "$img" ] || continue
+            echo "=== $img ==="
+            grep -a -o -m1 'root=/dev/ubiblock0_[01]' "$img" || true
+            if grep -a -q 'root=/dev/ubiblock0_0' "$img"; then
+              echo "FATAL: old root=/dev/ubiblock0_0 found in $img"
+              fail=1
+            fi
+            if ! grep -a -q 'root=/dev/ubiblock0_1' "$img"; then
+              echo "FATAL: root=/dev/ubiblock0_1 missing in $img"
+              fail=1
+            fi
+          done
+          [ "$fail" -eq 0 ] || exit 1
+          echo "OK: all artifacts use root=/dev/ubiblock0_1"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: immortalwrt-6.6-ax3600
+          path: |
+            openwrt/bin/targets/qualcommax/ipq807x/*
+            ax3600.config
+          if-no-files-found: error
+          retention-days: 30

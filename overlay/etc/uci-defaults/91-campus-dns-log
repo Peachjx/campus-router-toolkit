@@ -1,0 +1,27 @@
+#!/bin/sh
+# Enable dnsmasq DNS-query logging for the campus_auth game/platform classifier.
+# The classifier (/usr/libexec/campus-auth/multidial.sh lat_dns_scan/game_dns_scan)
+# reads "query[A] <domain> from <ip>" lines from /tmp/dnsquery.log.
+#
+# IMPORTANT: dnsmasq crashes with "illegal repeated keyword" if log-facility is
+# defined in BOTH /etc/dnsmasq.conf (conf-file) and the uci-generated config.
+# So we comment out the global one and keep the single definition in uci, where
+# the init script also grants ujail rw access via procd_add_jail_mount_rw.
+# Idempotent: safe to run on every boot / firstboot.
+
+# 1) Neutralise the global log-facility line (if present and still active).
+if [ -f /etc/dnsmasq.conf ]; then
+	sed -i 's/^[[:space:]]*log-facility=/#log-facility=/' /etc/dnsmasq.conf
+fi
+
+# 2) Set the single source of truth in uci (first dnsmasq instance).
+_dsec=$(uci show dhcp 2>/dev/null | sed -n 's/^\(dhcp\.[^.]*\)=dnsmasq.*/\1/p' | head -1)
+[ -z "$_dsec" ] && _dsec="$(uci -q get dhcp.@dnsmasq[0] 2>/dev/null)" || true
+if [ -n "$_dsec" ]; then
+	uci -q set "${_dsec}.logqueries=1"
+	uci -q set "${_dsec}.logfacility=/tmp/dnsquery.log"
+	uci commit dhcp
+fi
+
+# uci-defaults scripts are removed after a successful run; nothing else to do.
+exit 0

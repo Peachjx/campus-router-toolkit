@@ -1,0 +1,9 @@
+#!/bin/sh
+# Register bulk-download SKIP guard in cron (idempotent, first boot only).
+CRON=/etc/crontabs/root
+if [ -f /usr/libexec/campus-auth/bulk_skip.sh ]; then
+    chmod +x /usr/libexec/campus-auth/bulk_skip.sh 2>/dev/null
+    grep -q 'bulk_skip.sh' "$CRON" 2>/dev/null || \
+        echo '* * * * * /usr/libexec/campus-auth/bulk_skip.sh' >> "$CRON"
+fi
+exit 0

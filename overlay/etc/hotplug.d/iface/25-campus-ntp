@@ -1,0 +1,9 @@
+#!/bin/sh
+[ "$ACTION" = "ifup" ] || exit 0
+case "$INTERFACE" in
+    lan|wan)
+        ( /usr/libexec/campus-auth/ntphijack.sh ensure >/dev/null 2>&1
+          /usr/libexec/campus-auth/ntp_sync.sh boot >/dev/null 2>&1 ) &
+        ;;
+esac
+exit 0

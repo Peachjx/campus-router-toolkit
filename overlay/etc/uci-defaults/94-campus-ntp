@@ -1,0 +1,33 @@
+#!/bin/sh
+# Register campus NTP hijack + self time-sync (idempotent, first boot only).
+CRON=/etc/crontabs/root
+[ -f "$CRON" ] || touch "$CRON"
+if [ -f /usr/libexec/campus-auth/ntphijack.sh ]; then
+    chmod +x /usr/libexec/campus-auth/ntphijack.sh 2>/dev/null
+    grep -q 'ntphijack.sh ensure' "$CRON" 2>/dev/null || \
+        echo '* * * * * /usr/libexec/campus-auth/ntphijack.sh ensure >/dev/null 2>&1' >> "$CRON"
+fi
+if [ -f /usr/libexec/campus-auth/ntp_sync.sh ]; then
+    chmod +x /usr/libexec/campus-auth/ntp_sync.sh 2>/dev/null
+    grep -q 'ntp_sync.sh cron' "$CRON" 2>/dev/null || \
+        echo '15 * * * * /usr/libexec/campus-auth/ntp_sync.sh cron >/dev/null 2>&1' >> "$CRON"
+fi
+# hotplug: on lan/wan ifup, ensure hijack + one-shot sync
+mkdir -p /etc/hotplug.d/iface 2>/dev/null
+cat > /etc/hotplug.d/iface/25-campus-ntp <<'EOF'
+#!/bin/sh
+[ "$ACTION" = "ifup" ] || exit 0
+case "$INTERFACE" in
+    lan|wan)
+        ( /usr/libexec/campus-auth/ntphijack.sh ensure >/dev/null 2>&1
+          /usr/libexec/campus-auth/ntp_sync.sh boot >/dev/null 2>&1 ) &
+        ;;
+esac
+exit 0
+EOF
+chmod +x /etc/hotplug.d/iface/25-campus-ntp 2>/dev/null
+# default ON for NTP hijack (switch lives in existing antishare section)
+uci -q set campus_auth.antishare.ntp_enabled=1 2>/dev/null
+uci -q commit campus_auth 2>/dev/null
+/etc/init.d/cron restart >/dev/null 2>&1
+exit 0
