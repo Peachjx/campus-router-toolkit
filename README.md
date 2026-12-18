@@ -252,6 +252,8 @@ Cron 由脚本自动维护，包含：
 
 - 本仓库**不含**任何真实账号、密码、RSA 密文、queryString、CA 私钥、设备 MAC 或本校探测服务器 IP。
 - 完整固件与含真实凭据的配置仅保存在本地 `firmware_backup/`，**不随仓库发布**。
+- 实际运行固件为 **LiBwrt 25.12-SNAPSHOT（内核 6.12，aarch64_cortex-a53，apk 包管理）**，不是 ImmortalWrt。此前误放的 ImmortalWrt 6.6 编译配置已从仓库移除。
+- 本地备份目录 `firmware_backup/20261218-ax3600-libwrt/` 含：LiBwrt 固件镜像、apk 已安装包清单、定制二进制（ua3f/bandix）、自定义脚本、脱敏后的配置与网络状态快照。
 - 若你在路由器上直接编辑配置，请勿把 `/etc/config/campus_auth`、`/etc/config/ua3f` 原样提交到任何公开仓库。
 
 ---
