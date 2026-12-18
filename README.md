@@ -34,6 +34,7 @@
 ```text
 campus-router-toolkit/
 ├── README.md                 本文档
+├── firmware/                 LiBwrt AX3600 固件镜像与 SHA256 校验文件
 ├── install.sh                一键安装 / 检查 / 回滚脚本
 ├── overlay/                  直接覆盖到路由器根目录的文件树
 │   ├── etc/
@@ -152,6 +153,18 @@ sh install.sh --restore /root/campus-router-toolkit-backup-<时间戳>
 
 把 `overlay/` 整体作为 OpenWrt image builder / 自定义固件的 `files/` 目录即可，所有 `uci-defaults` 会在首次启动时自动执行一次。
 
+### 5.4 随仓库提供的固件镜像
+
+`firmware/ax3600/` 内为 LiBwrt 25.12-SNAPSHOT（内核 6.12，ipq807x，Xiaomi AX3600）的编译产物，包含 2026-11-23 与 2026-12-13（`honk/`）两组镜像：
+
+| 文件类型 | 用途 |
+|---|---|
+| `*-squashfs-factory.ubi` | 从原厂 / UBI 环境刷入的 factory 镜像 |
+| `*-squashfs-sysupgrade.bin` | 已在 LiBwrt / OpenWrt 时使用的 sysupgrade 镜像 |
+| `honk/*-stock-squashfs-sysupgrade.bin` | 2026-12-13 后续构建的 stock 变体 sysupgrade 镜像 |
+
+刷机前请执行 `cd firmware && sha256sum -c CHECKSUMS.txt` 校验，并严格区分 factory / sysupgrade、PER_ROOTFS / stock 变体；错误镜像会导致无法启动或配置丢失。`overlay/` 中的校园网脚本仍需按第 5.2 节单独安装。
+
 ---
 
 ## 6. 验证
@@ -251,7 +264,8 @@ Cron 由脚本自动维护，包含：
 ## 9. 隐私与安全
 
 - 本仓库**不含**任何真实账号、密码、RSA 密文、queryString、CA 私钥、设备 MAC 或本校探测服务器 IP。
-- 完整固件与含真实凭据的配置仅保存在本地 `firmware_backup/`，**不随仓库发布**。
+- 固件镜像（`firmware/ax3600/`）已随仓库发布；它们是 LiBwrt 编译输出，不含校园网账号、密码、RSA 密文、queryString、CA 私钥或设备 MAC。
+- 含真实凭据的运行配置与完整本地备份仍仅保存在 `firmware_backup/`，**不随仓库发布**。
 - 实际运行固件为 **LiBwrt 25.12-SNAPSHOT（内核 6.12，aarch64_cortex-a53，apk 包管理）**，不是 ImmortalWrt。此前误放的 ImmortalWrt 6.6 编译配置已从仓库移除。
 - 本地备份目录 `firmware_backup/20261218-ax3600-libwrt/` 含：LiBwrt 固件镜像、apk 已安装包清单、定制二进制（ua3f/bandix）、自定义脚本、脱敏后的配置与网络状态快照。
 - 若你在路由器上直接编辑配置，请勿把 `/etc/config/campus_auth`、`/etc/config/ua3f` 原样提交到任何公开仓库。

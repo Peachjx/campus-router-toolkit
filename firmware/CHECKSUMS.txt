@@ -1,0 +1,5 @@
+bfb1f735e5fcd920a85279e1dd449970eff56c33b636fd2b281c70e9811e9524 *ax3600/2026.11.23-12.54_Openwrt_PER_ROOTFS_libwrt-qualcommax-ipq807x-xiaomi_ax3600-squashfs-sysupgrade.bin
+58f31133a3a5a06df2dcd8a40c9eafee3ab0854b1dabe9bf4babd647e09423e7 *ax3600/2026.11.23-12.54_Openwrt_PER_ROOTFS_libwrt-qualcommax-ipq807x-xiaomi_ax3600-stock-squashfs-sysupgrade.bin
+18719c5e558c61acde5dee4c6d5a86ecabcf2a7bd50888565c038f3487f1fc86 *ax3600/2026.11.23-12.54_Openwrt_PER_ROOTFS_libwrt-qualcommax-ipq807x-xiaomi_ax3600-squashfs-factory.ubi
+651fd82d61e44dd6b114f832fe4c6a1328d3c5e2e69f5595327b023c529cfa5d *ax3600/2026.11.23-12.54_Openwrt_PER_ROOTFS_libwrt-qualcommax-ipq807x-xiaomi_ax3600-stock-squashfs-factory.ubi
+dfd08581e62733dfec3eda5e1bc08fe0b14132ab4c8a61b7a01bfd86998be20c *ax3600/honk/2026.12.13-00.21_Openwrt_PER_ROOTFS_libwrt-qualcommax-ipq807x-xiaomi_ax3600-stock-squashfs-sysupgrade.bin
