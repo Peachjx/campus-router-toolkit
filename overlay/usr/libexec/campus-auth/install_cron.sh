@@ -25,6 +25,10 @@ add_line 'campus-auth/monitor\.sh' \
 add_line 'campus-auth/multidial\.sh tick' \
     '* * * * * /usr/libexec/campus-auth/multidial.sh tick'
 
+# DNS static-map candidate generator: only writes /tmp candidate, never touches dnsmasq config
+add_line 'dns_map_candidate\.py' \
+    '30 4 * * * /usr/bin/python3 /usr/libexec/campus-auth/dns_map_candidate.py > /tmp/dns_map_candidate.last.log 2>&1'
+
 if [ "$changed" -eq 1 ]; then
     /etc/init.d/cron restart >/dev/null 2>&1
     logger -t campus-auth-cron "installed missing cron entries"
