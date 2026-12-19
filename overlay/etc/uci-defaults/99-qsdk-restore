@@ -23,9 +23,14 @@ uci -q set firewall.campus_auth.path='/etc/firewall.campus-auth'
 uci -q commit firewall
 
 # enable services
-for s in campus-auth campus-auth-api campus-auth-dpi campus-multidial ua3f; do
+# NOTE: campus-auth-dpi intentionally NOT enabled - its legacy dnsmasq ipset
+# writes are incompatible with the current dnsmasq (no HAVE_IPSET) and used to
+# restart dnsmasq every 600s, causing periodic DNS outages.
+for s in campus-auth campus-auth-api campus-multidial ua3f; do
     [ -f "/etc/init.d/$s" ] && /etc/init.d/$s enable >/dev/null 2>&1
 done
+# ensure a stale dpi autostart does not survive a restore
+/etc/init.d/campus-auth-dpi disable >/dev/null 2>&1
 
 # periodic self-heal (multidial tick already installs its own cron; add safety)
 grep -q 'campus-auth/multidial.sh tick' /etc/crontabs/root 2>/dev/null || \\

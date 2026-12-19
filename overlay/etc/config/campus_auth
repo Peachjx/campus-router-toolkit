@@ -123,7 +123,7 @@ config mdacct 'mdacct1'
 	option max_dials '10'
 
 config dpi_bypass 'dpi_bypass'
-	option enabled '1'
+	option enabled '0'
 	option bypass_cidrs 'YOUR_DPI_BYPASS_CIDR1,YOUR_DPI_BYPASS_CIDR2,YOUR_DPI_BYPASS_CIDR3'
 	option probe_domains 'YOUR_PROBE_DOMAIN'
 	option probe_url '/'
