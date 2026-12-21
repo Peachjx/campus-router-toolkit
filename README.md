@@ -24,6 +24,7 @@
 - **vdial 出口 SNAT**：为 vdial1–6 补 `masquerade`，使绕过 UA3F 的流量（443 / 游戏端口直连）能用可路由的源地址出站。没有它，绕过 UA3F 的 HTTPS 会因私网源 IP 无回包而全部超时（`vdial_snat.sh` 每分钟自愈）。
 - **本地 204 探测应答**：把操作系统联网探测域名（`connectivitycheck.gstatic.com` / `captive.apple.com` / `www.msftconnecttest.com` 等）经 dnsmasq 指向假 IP `172.31.255.254`，由 nft 在 PREROUTING 重定向到本地轻量 HTTP 服务，统一回标准 204 / Success，杜绝手机“网络连接受限 / 需登录”误判（`captive_portal.py` + watchdog 自愈，附一键回滚脚本）。
 - **DNS 出口故障转移**：校园网封锁公网 UDP DNS，仅校内 DNS `211.80.233.7` 可用。`dns_failover.sh` 保证 dnsmasq 上游只保留该健康服务器（剔除 `resolv.conf.auto` 混入的 `8.8.8.8`）；当默认路径 DNS 失败时，逐个探测在线 vdial 出口并用 `fwmark` 把本机 DNS 查询切到健康出口，恢复后自动撤销，**不影响出口分配**。
+- **常驻 conntrack 事件环形日志**：用于事后回溯"刷着刷着加载不出来"这类间歇性故障。`/etc/init.d/campus-conntrack-ring` 用 `conntrack -E` 只记录指定设备的 NEW/DESTROY 事件到 `/tmp/conntrack_ring.log`（2 MiB 滚动，保留 2 份），能看到 SYN_SENT→UNREPLIED 超时、CLOSE_WAIT 服务端先关、真实公网目标 IP/端口与 packets/bytes 计数。**不抓包、不改 NSS 硬件卸载、不加防火墙规则**，对路由性能几乎无影响（这是相比 nft 逐包日志的关键取舍）。被观察设备 IP 由 `campus_auth.ring_watch_ip` 配置；`conntrack_ring_analyze.py` 汇总最近 N 分钟的异常特征。附一键回滚脚本。
 - **LuCI 页面**：校园网认证 / 多拨 / 反检测 / 域名库可视化管理；Argon 主题按钮联动已修复。
 - **Bandix** 流量统计通过 rpcd 桥接暴露，页面可用。
 
@@ -41,7 +42,7 @@ campus-router-toolkit/
 │   │   ├── config/           campus_auth / ua3f / argon / bandix 等 UCI 配置（脱敏）
 │   │   ├── firewall.campus-auth   fw4 include，反检测规则重载钩子
 │   │   ├── hotplug.d/iface/25-campus-ntp
-│   │   ├── init.d/           campus-auth / multidial / ua3f / dpi / api / agg
+│   │   ├── init.d/           campus-auth / multidial / ua3f / dpi / api / agg / conntrack-ring
 │   │   └── uci-defaults/     91 DNS 日志、92 DNS 守护、93 大流量绕过、94 NTP
 │   └── usr/
 │       ├── bin/              DNS 轮转、域名库更新、WiFi 看门狗

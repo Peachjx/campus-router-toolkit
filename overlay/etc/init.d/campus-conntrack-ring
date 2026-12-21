@@ -1,0 +1,21 @@
+#!/bin/sh /etc/rc.common
+# Persistent conntrack event ring logger for diagnosing intermittent LAN stalls.
+# Uses `conntrack -E` (netfilter event stream) - no packet capture, no NSS
+# offload change, no firewall rules. Zero impact on routing performance.
+START=98
+STOP=12
+USE_PROCD=1
+
+start_service() {
+    procd_open_instance
+    procd_set_param command /bin/sh /usr/libexec/campus-auth/conntrack_ring.sh
+    procd_set_param respawn 3600 5 0
+    procd_set_param stdout 0
+    procd_set_param stderr 0
+    procd_close_instance
+}
+
+stop_service() {
+    # Leave the ring files in place for post-mortem analysis.
+    :
+}
