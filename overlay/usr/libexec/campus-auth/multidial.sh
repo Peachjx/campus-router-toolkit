@@ -39,8 +39,8 @@ CFG="campus_auth.multidial"
 LOGDIR=/tmp/log/campus-auth
 LOG="$LOGDIR/multidial.log"
 STATE=/tmp/multidial
-PORTAL=PORTAL_HOST
-LOGIN_URL="http://PORTAL_HOST/eportal/InterFace.do?method=login"
+PORTAL=172.16.4.77
+LOGIN_URL="http://172.16.4.77/eportal/InterFace.do?method=login"
 AUTH_UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0"
 NFT_TABLE=multidial
 NFT_CHAIN=srcnat
@@ -437,7 +437,7 @@ gw_file()    { echo "$STATE/gw$1"; }
 # Per-egress device identity: FULLY RANDOM, generated once, then persisted.
 # ---------------------------------------------------------------------------
 # The old scheme derived every MAC from a fixed OUI prefix + a sequential
-# last byte (02:00:00:00:00:c1..c5) and the UAs from 143-n -- predictable and
+# last byte (02:67:0b:ad:78:c1..c5) and the UAs from 143-n -- predictable and
 # obviously "one router cloning five devices". We now generate a genuine
 # random identity per dial on first use:
 #   * MAC: 6 random bytes from /dev/urandom, byte0 forced to locally-
@@ -1232,6 +1232,27 @@ lat_isolate() {
 }
 apply_assign() {
     N=$1
+    # [ePortal-fix 2026-12-21] Serialize and guard against transient client-table
+    # collapse. The delete-all/rebuild window previously left LAN clients with no
+    # ip rule, so UA3F upstream sockets fell back to the unauthenticated physical
+    # WAN (YOUR_PHYSICAL_WAN_IP) and got an ePortal redirect page instead of real content.
+    if command -v flock >/dev/null 2>&1; then
+        exec 8>"$STATE/apply_assign.lock"
+        flock -w 10 -x 8 || { log "apply_assign: lock busy, skip"; return 0; }
+    fi
+    _cnt=$(wc -l < "$STATE/assign.map" 2>/dev/null || echo 0)
+    case "$_cnt" in ''|*[!0-9]*) _cnt=0 ;; esac
+    # Never wipe valid rules because of a transient empty/collapsed discovery.
+    if [ "$_cnt" -lt 3 ]; then
+        log "apply_assign: only $_cnt clients, keeping previous rules (anti-collapse)"
+        return 0
+    fi
+    _prev=$(wc -l < "$STATE/assign.applied" 2>/dev/null || echo 0)
+    case "$_prev" in ''|*[!0-9]*) _prev=0 ;; esac
+    if [ "$_prev" -ge 10 ] && [ "$_cnt" -lt $(( _prev / 2 )) ]; then
+        log "apply_assign: collapse $_prev->$_cnt, keeping previous rules (anti-collapse)"
+        return 0
+    fi
     tbl=$(cfg_tbl)
     for p in $(ip rule 2>/dev/null | sed -n 's/^\(2[0-9][0-9][0-9]\):.*/\1/p'); do
         ip rule del pref "$p" 2>/dev/null
@@ -1243,6 +1264,7 @@ apply_assign() {
         ip rule add from "$c"/32 table "$t" pref "$pref" 2>/dev/null
         pref=$((pref+1))
     done < "$STATE/assign.map"
+    cp "$STATE/assign.map" "$STATE/assign.applied" 2>/dev/null
     write_egress_map
 }
 
@@ -1251,7 +1273,7 @@ apply_assign() {
 # UA3F terminates the clients' TCP connections and re-dials the upstream
 # server itself.  Those upstream sockets are LOCAL sockets, so without an
 # explicit source address the kernel picks the router's primary WAN
-# address (campus-assigned egress IP) for ALL of them -- every dial's traffic is then
+# address (YOUR_PHYSICAL_WAN_IP) for ALL of them -- every dial's traffic is then
 # billed by the campus network against that single session, which collapses
 # five egresses into one ~10 MB/s bucket no matter how many are active.
 #

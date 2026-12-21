@@ -25,6 +25,7 @@
 - **本地 204 探测应答**：把操作系统联网探测域名（`connectivitycheck.gstatic.com` / `captive.apple.com` / `www.msftconnecttest.com` 等）经 dnsmasq 指向假 IP `172.31.255.254`，由 nft 在 PREROUTING 重定向到本地轻量 HTTP 服务，统一回标准 204 / Success，杜绝手机“网络连接受限 / 需登录”误判（`captive_portal.py` + watchdog 自愈，附一键回滚脚本）。
 - **DNS 出口故障转移**：校园网封锁公网 UDP DNS，仅校内 DNS `211.80.233.7` 可用。`dns_failover.sh` 保证 dnsmasq 上游只保留该健康服务器（剔除 `resolv.conf.auto` 混入的 `8.8.8.8`）；当默认路径 DNS 失败时，逐个探测在线 vdial 出口并用 `fwmark` 把本机 DNS 查询切到健康出口，恢复后自动撤销，**不影响出口分配**。
 - **常驻 conntrack 事件环形日志**：用于事后回溯"刷着刷着加载不出来"这类间歇性故障。`/etc/init.d/campus-conntrack-ring` 用 `conntrack -E` 只记录指定设备的 NEW/DESTROY 事件到 `/tmp/conntrack_ring.log`（2 MiB 滚动，保留 2 份），能看到 SYN_SENT→UNREPLIED 超时、CLOSE_WAIT 服务端先关、真实公网目标 IP/端口与 packets/bytes 计数。**不抓包、不改 NSS 硬件卸载、不加防火墙规则**，对路由性能几乎无影响（这是相比 nft 逐包日志的关键取舍）。被观察设备 IP 由 `campus_auth.ring_watch_ip` 配置；`conntrack_ring_analyze.py` 汇总最近 N 分钟的异常特征。附一键回滚脚本。
+- **ePortal 注入防护（A+B）**：修复"刷着刷着加载不出来"。根因是客户端分配表瞬时抖动（DHCP hotplug 触发 `apply_assign` 删光重建 ip rule）时，UA3F 上游 socket 漏绑 egress 源 IP，fallback 到**未认证的物理 WAN**，锐捷对 HTTPS 注入 ePortal 重定向页（TLS 封装后约 867 字节），App 收到 HTML 而非 JSON。**A 治本**：`apply_assign` 加 flock 串行锁 + 客户端数骤降/清空保护（保留上次规则，不删光重建）。**B 兜底**：`wan_leak_guard.sh` 在 fw4 `accept_to_wan` 链顶部插 `iifname br-lan oifname wan ct state new drop`，由 `/etc/firewall.campus-auth` 在每次 fw4 reload 后自动重装，阻止 LAN 流量泄漏到未认证物理 WAN（不影响本机管理/认证流量与 vdial）。附 `eportal_fix_rollback.sh` 一键回滚。
 - **LuCI 页面**：校园网认证 / 多拨 / 反检测 / 域名库可视化管理；Argon 主题按钮联动已修复。
 - **Bandix** 流量统计通过 rpcd 桥接暴露，页面可用。
 

@@ -11,7 +11,7 @@
 #                                172.16.0.0/12 so the HTTP-only campus ePortal
 #                                is never upgraded to HTTPS) + re-pin jump
 #   3) explicit ePortal RETURN -> pinned at TOP of PREROUTING so LAN devices
-#                                reach http://PORTAL_HOST directly for manual
+#                                reach http://172.16.4.77 directly for manual
 #                                auth, bypassing BOTH http2https (:1088) and
 #                                ua3f (:1080). Authoritative; survives reloads.
 #   4) mitm_setup.sh rules     -> (re)install 443->ua3f REDIRECT + QUIC block
@@ -19,7 +19,7 @@
 
 /usr/libexec/campus-auth/antishare.sh apply
 
-# Transparent HTTP->HTTPS upgrader (anti YOUR_CAPTIVE_DOMAIN detection).
+# Transparent HTTP->HTTPS upgrader (anti sharecnt.asia detection).
 # Rebuilds the HTTP2HTTPS chain (already returns 172.16.0.0/12) and re-pins
 # its PREROUTING jump above UA3F's REDIRECT-to-1080 rule.
 # DISABLED-20261115 (80->307 broke HTTP downloads): /usr/libexec/campus-auth/http2https_setup.sh
@@ -34,8 +34,15 @@ while iptables -t nat -C PREROUTING -d 172.16.0.0/12 -p tcp --dport 80 -j RETURN
 done
 iptables -t nat -I PREROUTING 1 -d 172.16.0.0/12 -p tcp --dport 80 -j RETURN
 
-# HTTPS MitM (ua3f 443): install/remove transparent 443 interception + QUIC
-# block depending on campus_auth.mitm.enabled. Idempotent; safe on every reload.
+# KWRT adaptation: protect the local router web UI on 10.0.0.1 from the
+# UA3F 80->1080 transparent redirect. Without this, http://10.0.0.1 breaks.
+while iptables -t nat -C PREROUTING -d 10.0.0.0/8 -p tcp --dport 80 -j RETURN 2>/dev/null; do
+  iptables -t nat -D PREROUTING -d 10.0.0.0/8 -p tcp --dport 80 -j RETURN 2>/dev/null
+done
+iptables -t nat -I PREROUTING 1 -d 10.0.0.0/8 -p tcp --dport 80 -j RETURN 2>/dev/null
+
+# HTTPS MitM (ua3f 443): install/remove transparent 443 REDIRECT and QUIC block
+# depending on campus_auth.mitm.enabled. Idempotent; safe on every reload.
 /usr/libexec/campus-auth/mitm_setup.sh rules
 
 # Optional CA-download portal: when campus_auth.mitm.cert_portal == 1 (and MitM
@@ -59,5 +66,8 @@ command -v nft >/dev/null 2>&1 && /usr/sbin/nft -f /usr/libexec/campus-auth/camp
 if [ "$(uci -q get campus_auth.multidial.ua_sync 2>/dev/null)" = "1" ]; then
   /usr/libexec/campus-auth/multidial.sh uasync_force
 fi
+
+# [2026-12-21] Block LAN->physical-WAN leak (ePortal injection guard)
+/usr/libexec/campus-auth/wan_leak_guard.sh start
 
 exit 0
