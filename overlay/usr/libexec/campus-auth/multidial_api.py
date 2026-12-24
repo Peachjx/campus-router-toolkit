@@ -91,9 +91,12 @@ def autoscale_info(dials=None):
         # campus_auth package is already cached by uci_snapshot(), so this
         # costs nothing extra.
         snap = uci_snapshot("campus_auth")
-        for path in snap:
-            m = re.match(r"^campus_auth\.(mdacct[0-9]+)=mdacct$", path)
-            if not m:
+        for path, val in snap.items():
+            # Snapshot keys are "campus_auth.<section>" with the section type
+            # as value: accept named (mdacct1) and LuCI-created anonymous
+            # (@mdacct[0]) sections alike.
+            m = re.match(r"^campus_auth\.([^.]+)$", path)
+            if not m or val != "mdacct":
                 continue
             sec = m.group(1)
             if uci_raw("campus_auth.%s.enabled" % sec, "1") == "0":

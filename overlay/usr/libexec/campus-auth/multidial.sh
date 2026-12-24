@@ -399,7 +399,9 @@ wan_for_dial() {
 # accounts may hold different numbers of them. The total number of egresses
 # can never exceed the sum of the per-account limits.
 acct_sections() {
-    uci -q show campus_auth 2>/dev/null | sed -n 's/^campus_auth\.\(mdacct[0-9][0-9]*\)=mdacct$/\1/p'
+    # Accept both named sections (mdacct1, mdacct2, ...) and anonymous ones
+    # (@mdacct[0], ...) created by LuCI "Add" in the multi-account table.
+    uci -q show campus_auth 2>/dev/null | sed -n 's/^campus_auth\.\([^.]\{1,\}\)=mdacct$/\1/p'
 }
 acct_max_total() {
     _at_total=0
